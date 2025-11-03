@@ -1,103 +1,94 @@
-import * as SQLite from 'expo-sqlite';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// services/db.ts
 import { Platform } from 'react-native';
+import * as SQLite from 'expo-sqlite';
 import { Task } from '../types';
 
-// Mobile SQLite database
-const db: any = Platform.OS !== 'web' ? SQLite.openDatabaseSync('tasks.db') : null;
+let db: any = null;
+let webTasks: Task[] = []; // in-memory fallback for web
 
-// Web fallback storage key
-const STORAGE_KEY = 'tasks_storage';
+// Initialize database for mobile only
+if (Platform.OS !== 'web') {
+  db = SQLite.openDatabaseSync('tasks.db');
 
-// Initialize database (mobile only)
-export const initDb = () => {
-  if (Platform.OS === 'web') return;
-
-  db.transaction((tx: any) => {
+  // Create table if it doesn't exist
+  db.transactionSync((tx: any) => {
     tx.executeSql(
       `CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
         description TEXT,
-        priority TEXT NOT NULL,
-        completed INTEGER NOT NULL
+        priority TEXT,
+        category TEXT,
+        completed INTEGER
       );`
     );
   });
-};
-
-// Add task
-export const addTask = async (task: Task, callback?: () => void) => {
-  if (Platform.OS === 'web') {
-    const existing = await AsyncStorage.getItem(STORAGE_KEY);
-    const tasks: Task[] = existing ? JSON.parse(existing) : [];
-    const newTask = { ...task, id: Date.now() };
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify([...tasks, newTask]));
-    callback?.();
-    return;
-  }
-
-  db.transaction((tx: any) => {
-    tx.executeSql(
-      'INSERT INTO tasks (title, description, priority, completed) VALUES (?, ?, ?, ?);',
-      [task.title, task.description, task.priority, task.completed ? 1 : 0],
-      () => callback?.()
-    );
-  });
-};
+}
 
 // Get all tasks
-export const getTasks = async (callback: (tasks: Task[]) => void) => {
-  if (Platform.OS === 'web') {
-    const stored = await AsyncStorage.getItem(STORAGE_KEY);
-    const tasks: Task[] = stored ? JSON.parse(stored) : [];
-    callback(tasks);
-    return;
-  }
+export const getTasks = async (): Promise<Task[]> => {
+  if (Platform.OS === 'web') return webTasks;
 
-  db.transaction((tx: any) => {
+  const results: Task[] = [];
+  db.transactionSync((tx: any) => {
+    const rs = tx.executeSql('SELECT * FROM tasks;');
+    for (let i = 0; i < rs.rows.length; i++) {
+      const row = rs.rows.item(i);
+      results.push({
+        ...row,
+        completed: row.completed === 1,
+      });
+    }
+  });
+  return results;
+};
+
+// Add a task
+export const addTask = async (task: Task): Promise<void> => {
+if (Platform.OS === 'web') {
+  const id =
+    webTasks.length
+      ? Math.max(...webTasks.map((t) => Number(t.id ?? 0))) + 1
+      : 1;
+  webTasks.push({ ...task, id });
+  return;
+}
+
+
+  db.transactionSync((tx: any) => {
     tx.executeSql(
-      'SELECT * FROM tasks;',
-      [],
-      (_: any, result: any) => {
-        callback(result.rows._array as Task[]);
-      }
+      'INSERT INTO tasks (title, description, priority, category, completed) VALUES (?, ?, ?, ?, ?);',
+      [
+        task.title,
+        task.description ?? '',
+        task.priority,
+        task.category ?? 'Other',
+        task.completed ? 1 : 0,
+      ]
     );
   });
 };
 
-// Update task
-export const updateTask = async (task: Task, callback?: () => void) => {
+// Toggle task completion
+export const toggleComplete = async (id: number, completed: boolean): Promise<void> => {
   if (Platform.OS === 'web') {
-    const stored = await AsyncStorage.getItem(STORAGE_KEY);
-    const tasks: Task[] = stored ? JSON.parse(stored) : [];
-    const updatedTasks = tasks.map(t => (t.id === task.id ? task : t));
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTasks));
-    callback?.();
+    webTasks = webTasks.map((t) => (t.id === id ? { ...t, completed } : t));
     return;
   }
 
-  db.transaction((tx: any) => {
-    tx.executeSql(
-      'UPDATE tasks SET title=?, description=?, priority=?, completed=? WHERE id=?;',
-      [task.title, task.description, task.priority, task.completed ? 1 : 0, task.id],
-      () => callback?.()
-    );
+  db.transactionSync((tx: any) => {
+    tx.executeSql('UPDATE tasks SET completed = ? WHERE id = ?;', [completed ? 1 : 0, id]);
   });
 };
 
-// Delete task
-export const deleteTask = async (id: number, callback?: () => void) => {
+// Delete a task
+export const deleteTask = async (id: number): Promise<void> => {
   if (Platform.OS === 'web') {
-    const stored = await AsyncStorage.getItem(STORAGE_KEY);
-    const tasks: Task[] = stored ? JSON.parse(stored) : [];
-    const filtered = tasks.filter(t => t.id !== id);
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
-    callback?.();
+    webTasks = webTasks.filter((t) => t.id !== id);
     return;
   }
 
-  db.transaction((tx: any) => {
-    tx.executeSql('DELETE FROM tasks WHERE id=?;', [id], () => callback?.());
+  db.transactionSync((tx: any) => {
+    tx.executeSql('DELETE FROM tasks WHERE id = ?;', [id]);
   });
 };

@@ -1,11 +1,15 @@
+// nativewind.d.ts
 import 'nativewind';
-import { ViewProps as RNViewProps, TextProps as RNTextProps } from 'react-native';
+import { TextProps as RNTextProps, ViewProps as RNViewProps, ImageProps as RNImageProps } from 'react-native';
 
 declare module 'react-native' {
+  interface TextProps extends RNTextProps {
+    className?: string;
+  }
   interface ViewProps extends RNViewProps {
     className?: string;
   }
-  interface TextProps extends RNTextProps {
+  interface ImageProps extends RNImageProps {
     className?: string;
   }
 }

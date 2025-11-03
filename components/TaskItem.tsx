@@ -1,12 +1,7 @@
+// components/TaskItem.tsx
 import React from 'react';
-import { View, Text, Button } from 'react-native';
+import { View, Text, Button, Alert, Platform } from 'react-native';
 import { Task } from '../types';
-
-const PriorityColor = {
-  High: 'red',
-  Medium: 'orange',
-  Low: 'green',
-};
 
 type Props = {
   task: Task;
@@ -15,18 +10,31 @@ type Props = {
 };
 
 export default function TaskItem({ task, onToggleComplete, onDelete }: Props) {
+  const confirmDelete = () => {
+    if (Platform.OS === 'web') {
+      if (confirm('Delete this task?')) onDelete();
+      return;
+    }
+    Alert.alert('Delete', 'Delete this task?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: onDelete },
+    ]);
+  };
+
   return (
-    <View className="p-2 mb-2 border rounded flex-row justify-between items-center">
-      <View>
-        <Text className={`font-bold text-[${PriorityColor[task.priority]}]`}>
-          {task.title} ({task.priority})
+    <View style={{ padding: 12, backgroundColor: 'white', borderRadius: 8, marginBottom: 8 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={{ fontWeight: 'bold', fontSize: 16, textDecorationLine: task.completed ? 'line-through' : 'none' }}>
+          {task.title}
         </Text>
-        <Text>{task.description}</Text>
-        <Text>{task.completed ? '✅ Completed' : '❌ Incomplete'}</Text>
+        <Text>{task.completed ? '✅' : '❌'}</Text>
       </View>
-      <View>
-        <Button title="Toggle" onPress={onToggleComplete} />
-        <Button title="Delete" onPress={onDelete} />
+      {task.description ? <Text style={{ color: 'gray', marginTop: 4 }}>{task.description}</Text> : null}
+      <Text style={{ fontSize: 12, color: 'gray' }}>Category: {task.category}</Text>
+
+      <View style={{ flexDirection: 'row', marginTop: 8, justifyContent: 'space-between' }}>
+        <Button title={task.completed ? 'Unmark' : 'Complete'} onPress={onToggleComplete} />
+        <Button title="Delete" color="#d9534f" onPress={confirmDelete} />
       </View>
     </View>
   );
